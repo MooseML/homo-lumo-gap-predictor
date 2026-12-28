@@ -1,0 +1,28 @@
+name: Tests
+on:
+  push:
+    branches-ignore: [main]   # on main, deploy.yaml runs these tests before syncing
+  pull_request:
+  workflow_call:              # used by deploy.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true           # best_hybridgnn.pt is stored in LFS
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install OS libs for RDKit drawing
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxrender1 libxext6 libsm6
+      - name: Install Python deps (CPU build of the pinned torch)
+        run: pip install -r requirements-dev.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: ruff check .
+      - run: pytest -q
