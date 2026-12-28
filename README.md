@@ -33,7 +33,7 @@ It runs on Hugging Face Spaces via Docker and on any local machine with Docke
 ### 1  Use the hosted Space
 
 1. Open the [live URL](https://huggingface.co/spaces/MooseML/homo-lumo-gap-predictor).  
-2. Paste SMILES *or* upload a CSV (1 column, no header).  
+2. Paste SMILES *or* upload a CSV (one column, header optional).  
 3. Click **Run Prediction** → results and structures appear; a CSV is downloadable.
 
 > **Heads‑up:** on the free HF tier large files (> ~5 MB) can take 10–30 s to upload because of proxy buffering.  
@@ -66,9 +66,11 @@ streamlit run app.py
 | Format       | Example                                        |
 | ------------ | ---------------------------------------------- |
 | **Text area** | `O=C(C)Oc1ccccc1C(=O)O`           |
-| **CSV**      | One column, no header:<br>`CCO`<br>`Cc1ccccc1` |
+| **CSV**      | One column, header optional:<br>`CCO`<br>`Cc1ccccc1`<br>or several columns, one named `SMILES` |
 
-Invalid or exotic SMILES are skipped and listed in the terminal log (RDKit warnings)
+Invalid SMILES are skipped and listed on the page with the reason; the other predictions are unaffected.
+
+In a CSV, `#` starts a comment, so SMILES with a triple bond (e.g. `CC#N`) are cut off at the `#`. Paste those into the text area instead.
 
 ---
 
@@ -77,9 +79,11 @@ Invalid or exotic SMILES are skipped and listed in the terminal log (RDKit warni
 ```
 ├── app.py          – Streamlit front‑end
 ├── model.py        – Hybrid GNN loader (PyTorch Geometric)
-├── utils.py        – RDKit helpers & SMILES→graph
+├── utils.py        – RDKit helpers, SMILES→graph & CSV parsing
 ├── Dockerfile      – identical to the Hugging Face Space
-└── requirements.txt
+├── requirements.txt
+├── requirements-dev.txt – adds pytest and ruff
+└── tests/          – run with `pytest -q`
 ```
 
 The Docker image creates `/data` (writable, 775) for the persistent SQLite DB when a volume is attached.

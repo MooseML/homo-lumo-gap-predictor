@@ -1,6 +1,9 @@
-import os, pathlib, sqlite3, sys, tempfile
-from datetime import datetime
-from io import StringIO
+import os
+import pathlib
+import sqlite3
+import sys
+import tempfile
+from datetime import datetime, timezone
 
 import pandas as pd
 import streamlit as st
@@ -10,7 +13,7 @@ from rdkit.Chem import Draw
 from torch_geometric.loader import DataLoader
 
 from model import load_model
-from utils import smiles_to_data
+from utils import SmilesColumnError, parse_smiles_csv, smiles_to_data
 
 #  configuration 
 DEVICE, RDKIT_DIM, MODEL_PATH, MAX_DISPLAY = "cpu", 6, "best_hybridgnn.pt", 20
@@ -37,8 +40,7 @@ def init_db():
     conn.commit()
     return conn
 
-conn   = init_db()
-cursor = conn.cursor()
+conn = init_db()
 
 #  compact info panel 
 with st.sidebar.expander("Info & Env", expanded=False):
@@ -87,19 +89,13 @@ if run:
 
     elif "csv_bytes" in st.session_state:        # CSV path
         try:
-            df = pd.read_csv(
-                StringIO(st.session_state["csv_bytes"].decode("utf-8")),
-                comment="#",
-            )
-            col = df.columns[0] if df.shape[1] == 1 else next(
-                (c for c in df.columns if c.lower() == "smiles"), None
-            )
-            if col is None:
-                st.error("CSV needs one column or a 'SMILES' column.")
-            else:
-                smiles_list = df[col].dropna().astype(str).tolist()
-                st.success(f"{len(smiles_list)} SMILES loaded from CSV")
-        except Exception as e:
+            smiles_list, header = parse_smiles_csv(st.session_state["csv_bytes"])
+            st.success(f"{len(smiles_list)} SMILES loaded from CSV")
+            if header is not None:
+                st.caption(f"Row 1 (`{header}`) was read as the column header.")
+        except SmilesColumnError as e:
+            st.error(str(e))
+        except ValueError as e:  # bad encoding, empty file or malformed CSV
             st.error(f"CSV error: {e}")
 
     else:
@@ -107,17 +103,31 @@ if run:
 
 #  inference & display 
 if smiles_list:
-    data_list = smiles_to_data(smiles_list, device=DEVICE)
-    valid = [(s, d) for s, d in zip(smiles_list, data_list) if d is not None]
+    results, rejected = smiles_to_data(smiles_list, device=DEVICE)
 
-    if not valid:
+    if rejected:
+        st.warning(f"{len(rejected)} of {len(smiles_list)} inputs were rejected.")
+        with st.expander("Rejected inputs", expanded=True):
+            st.dataframe(
+                pd.DataFrame(rejected, columns=["SMILES", "Reason"]), hide_index=True
+            )
+
+    if not results:
         st.warning("No valid molecules.")
     else:
-        vsmi, vdata = zip(*valid)
+        vsmi, vdata = zip(*results)
         preds = []
         for batch in DataLoader(vdata, batch_size=64):
             with torch.no_grad():
                 preds.extend(model(batch.to(DEVICE)).view(-1).cpu().numpy().tolist())
+
+        # log everything; MAX_DISPLAY below only limits what is drawn
+        now = datetime.now(timezone.utc).isoformat()
+        conn.executemany(
+            "INSERT INTO predictions(smiles, prediction, timestamp) VALUES (?,?,?)",
+            [(smi, float(pred), now) for smi, pred in zip(vsmi, preds)],
+        )
+        conn.commit()
 
         st.subheader(f"Results (first {MAX_DISPLAY})")
         for i, (smi, pred) in enumerate(zip(vsmi, preds)):
@@ -128,12 +138,6 @@ if smiles_list:
             if mol:
                 st.image(Draw.MolToImage(mol, size=(250, 250)))
             st.write(f"`{smi}` → **{pred:.4f} eV**")
-
-            cursor.execute(
-                "INSERT INTO predictions(smiles, prediction, timestamp) VALUES (?,?,?)",
-                (smi, float(pred), datetime.utcnow().isoformat()),
-            )
-        conn.commit()
 
         st.download_button(
             "Download CSV",
