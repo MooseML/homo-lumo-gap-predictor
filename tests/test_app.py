@@ -70,6 +70,10 @@ def test_headerless_csv_shows_every_molecule():
     assert [s for s, _ in shown(at)] == ["CCO", "c1ccccc1", "CC(=O)O"]
 
 
+def test_triple_bond_in_csv_matches_text_input():
+    assert shown(run_app(csv=b"SMILES\nCC#N\n")) == shown(run_app("CC#N"))
+
+
 def test_every_prediction_is_logged_beyond_display_cap():
     smiles = ["C" * n for n in range(1, 31)]  # 30 > MAX_DISPLAY (20)
     before = len(db_rows())

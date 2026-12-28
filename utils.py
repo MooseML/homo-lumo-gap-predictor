@@ -64,12 +64,18 @@ def parse_smiles_csv(raw):
     Returns (smiles_list, header); header is None if row 1 was read as data.
     A single column has a header if its first cell is not a valid SMILES.
     Several columns need a header row with a 'SMILES' column (any case).
+    Lines starting with '#' are comments.
     """
+    # Not read_csv(comment="#"): that also cuts triple bonds, turning CC#N into CC.
+    # No SMILES starts with '#', so dropping whole lines is safe.
+    # utf-8-sig drops the BOM Excel adds.
+    lines = raw.decode("utf-8-sig").splitlines()
+    text = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+
     # keep_default_na=False: text such as "NA" must reach the user as a rejected
-    # input, not vanish as a missing value. utf-8-sig drops the BOM Excel adds.
+    # input, not vanish as a missing value.
     df = pd.read_csv(
-        StringIO(raw.decode("utf-8-sig")),
-        comment="#",
+        StringIO(text),
         header=None,
         dtype=str,
         keep_default_na=False,

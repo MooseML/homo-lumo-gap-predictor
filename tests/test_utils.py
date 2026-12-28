@@ -62,7 +62,15 @@ def test_molecule_without_atoms_is_rejected():
         pytest.param(b"SMILES\nCCO\nC\n", ["CCO", "C"], "SMILES", id="smiles-header"),
         pytest.param(b"molecule\nCCO\nC\n", ["CCO", "C"], "molecule", id="other-header"),
         pytest.param(b"id,Smiles\n1,CCO\n2,C\n", ["CCO", "C"], "Smiles", id="multi-column"),
-        pytest.param(b"# note\nCCO\nC # note\n", ["CCO", "C"], None, id="comments"),
+        pytest.param(b"# note\nCCO\n  # note\nC\n", ["CCO", "C"], None, id="comment-lines"),
+        pytest.param(b"# a\r\nCC#N\r\nC\r\n", ["CC#N", "C"], None, id="comment-lines-crlf"),
+        pytest.param(b"CC#N\nC#C\n", ["CC#N", "C#C"], None, id="triple-bonds"),
+        pytest.param(
+            b"id,SMILES,note\n1,CC#N,x\n2,C#C,y\n",
+            ["CC#N", "C#C"],
+            "SMILES",
+            id="triple-bonds-multi-column",
+        ),
         pytest.param(b"CCO\nNA\n\nC\n", ["CCO", "NA", "C"], None, id="na-text-not-dropped"),
     ],
 )
