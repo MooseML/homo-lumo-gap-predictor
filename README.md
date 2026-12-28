@@ -70,7 +70,7 @@ streamlit run app.py
 
 Invalid SMILES are skipped and listed on the page with the reason; the other predictions are unaffected.
 
-In a CSV, `#` starts a comment, so SMILES with a triple bond (e.g. `CC#N`) are cut off at the `#`. Paste those into the text area instead.
+In a CSV, lines starting with `#` are ignored as comments. A `#` elsewhere is kept, so triple bonds such as `CC#N` work.
 
 ---
 
