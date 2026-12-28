@@ -1,0 +1,8 @@
+# Match the Dockerfile. Without this, ruff --fix emits code that 3.10 cannot run
+# (e.g. datetime.UTC, added in 3.11).
+target-version = "py310"
+
+[lint.per-file-ignores]
+# model.py is kept byte-for-byte as the definition of the trained model, so its
+# import order is left alone.
+"model.py" = ["I001"]
